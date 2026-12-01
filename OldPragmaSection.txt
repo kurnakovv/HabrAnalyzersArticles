@@ -1,0 +1,91 @@
+В изначальной версии статьи была эта секция, я её удалил, т.к. она была ошибочной. Но на память я себе её оставлю, на всякий случай.
+
+
+## Точечные подавления через pragma
+Есть места в коде, где варнинг сработал как false positive, но отключать его глобально не стоит.
+
+Давайте рассмотрим пример, в котором нам нужно свойство, доступное только для чтения через специальный метод с дополнительной логикой, но при этом открытым для записи.
+
+Скорее всего, мы бы написали что-то вроде:
+```cs
+public class UserSettings
+{
+    public required string Name { private get; set; }
+
+    public string GetName()
+    {
+        return Name.Trim();
+    }
+}
+```
+
+Такой подход хорошо подходит для независимых бизнес моделей. Однако для свойств, связанных с каким-либо фреймворком или библиотекой, например для `jsonb` в EF, такой код уже не сработает из-за внутренних особенностей работы фреймворка.
+
+```
+System.Text.Json.JsonException: JSON deserialization for type 'UserSettings' was missing required properties including: 'Name'.
+```
+
+В подобных случаях приходится использовать костыли через Obsolete атрибут и директиву [pragma](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/preprocessor-directives#pragmas)
+
+Например:
+```cs
+public class UserSettings
+{
+    /// <summary>
+    /// Нельзя сделать private get, т.к. сериализация jsonb не сработает.
+    /// </summary>
+    public required string Name
+    {
+        [Obsolete("Используйте GetName() вместо этого свойства")]
+        get;
+
+        set;
+    }
+
+    public string GetName()
+    {
+        // Используем свойство Name, но только в этом методе.
+#pragma warning disable CS0618
+        return Name.Trim();
+#pragma warning restore CS0618
+    }
+}
+```
+
+И в клиентском коде:
+```cs
+// CS0618: 'UserSettings.Name' is obsolete: 'Используйте GetName() вместо этого свойства'.
+var nameViaProperty = userSettings.Name;
+
+// OK
+var nameViaMethod = userSettings.GetName();
+```
+Да, CS0618 по умолчанию является варнингом, в отличии от CS0271, если бы мы делали private get. Но т.к. мы ранее сделали TreatWarningsAsErrors, то такой код не пройдёт.
+
+> **Уточнение:** Решил перепроверить данный пример на нашем проекте и получил такую картину: private get прекрасно работает. До этого оно точно не работало и выдавало ошибку в рантайме, я как сегодня помню этот АСАП. Рискну предположить, что с переходом на .NET 10 и обновлением всех фреймворков эта проблема была решена. На суть это не влияет, иногда приходится обоснованно использовать pragma из-за разных обстоятельств, например из-за особенностей работы фреймворка.
+
+Директиву pragma можно использовать не только для CSxxxx правил, но и для других правил анализаторов на основе Roslyn (CAxxxx, IDExxxx, и т. д.). Ещё её можно использовать не только для уровня warning, но и для других уровней, хотя синтаксис `#pragma warning ...` говорит об обратном.
+
+Например:
+```cs
+public class UserApiClient
+{
+    public async Task<User> GetAsync(
+        int id,
+        // Этот параметр будет удалён в версии X.Y.Z.
+        // Пока оставляем его для обратной совместимости.
+#pragma warning disable IDE0060
+        int? legacyId
+#pragma warning restore IDE0060
+    )
+    {
+        var response = await _httpClient.GetAsync($"api/users/{id}");
+
+        response.EnsureSuccessStatusCode();
+
+        return await response.Content.ReadFromJsonAsync<User>();
+    }
+}
+```
+
+Подробнее об этом мы поговорим в следующих статьях.
