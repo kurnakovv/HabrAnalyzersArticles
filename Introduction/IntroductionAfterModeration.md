@@ -759,9 +759,9 @@ public User GetUserNew(...)
 
 Например:
 ```cs
-// ToDo: ссылка_на_задачу - поменять на GetUserNew в этой задаче
+// ToDo: ссылка_на_задачу - поменять на GetUserNew(...) в этой задаче
 #pragma warning disable CS0618 // Type or member is obsolete
-return GetUserLegacy();
+return GetUserLegacy(...);
 #pragma warning restore CS0618 // Type or member is obsolete
 ```
 
