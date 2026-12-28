@@ -913,6 +913,8 @@ else
 
 `[DisallowNull]` атрибут даже лучше предыдущего, т.к. он может использоваться чаще на практике и очень полезен. Он не позволяет записать null значение для nullable свойства (set), но позволяет читать его (get):
 
+<spoiler title="Пример использования DisallowNull атрибута">
+
 ```cs
 public class User
 {
@@ -936,6 +938,8 @@ user.PassKey = "12345";
 Console.WriteLine(user.PassKey ?? "Пожалуйста, укажите PassKey");
 ```
 
+</spoiler>
+
 Мне кажется, что этот атрибут один из самых полезных, т.к. удобно позволяет ловить программистов, которые по ошибке будут записывать null там, где не нужно. Правда пока я исследовал этот атрибут я нашёл багу (ToDo: ссылка): если в инициализаторе обьекта присвоить null для value type, то он не выдаст варнинг. Эту проблему я зарепортил. Майкрософт признали, что это ошибка, а не скрытое поведение атрибута. Изменения я тоже внёс, будем ждать ответа, надеюсь в будущих версиях .NET это исправят. В целом это не очень критично, но дырка в безопасности имеется, так что будьте внимательнее для старых версий.
 
 Также этот атрибут можно использовать для полей и параметров, но это будет происходить сильно реже, скорее для обратной совместимости апи клиентов.
@@ -947,6 +951,9 @@ Console.WriteLine(user.PassKey ?? "Пожалуйста, укажите PassKey"
 Возьмём к примеру `[AllowNull]`. Атрибут позволяет принимать null для не nullable типов, но при этом этот самый тип не должен быть установлен как null. Также как и `[DisallowNull]` применим для свойств, параметров и полей.
 
 Чаще применяется для свойств:
+
+<spoiler title="Пример свойства с атрибутом AllowNull">
+
 ```cs
 public class User
 {
@@ -974,9 +981,15 @@ var user = new User()
 user.Nickname = null; // И тут тоже.
 int nicknameLength = user.Nickname.Length; // Проверку на null делать не нужно.
 ```
+
+</spoiler>
+
 В теории это даёт нам дополнительную инкапсуляцию и упрощает клиентский код (вместо `GenerateNickname()` -> null), но стоит ли оно того? Я думаю нет. Во первых это усложняет серверный код, т.к. приходится городить усложнённый синтаксис свойства, а во вторых сложнее отследить где именно используется дефолтное поведение. Мол если бы мы использовали `GenerateNickname()` напрямую вместо null, то мы бы сразу видели все зависимости и их кол-во, а так нам приходится пройти путь: Где используется метод `GenerateNickname()`? В свойстве `Nickname`, когда указан null. Когда указан null? Нужно смотреть все null без возможности посмотреть сколько вообще их используется.
 
 И ещё этот атрибут используется для `ref` аргументов:
+
+<spoiler title="Пример ref-параметра с атрибутом AllowNull">
+
 ```cs
 static void EnsureDefault([AllowNull] ref string name)
 {
@@ -989,6 +1002,8 @@ string? name = null;
 EnsureDefault(ref name);
 Console.WriteLine(name.Length); // No warning.
 ```
+
+</spoiler>
 
 Удобная конструкция, но часто ли встречается `ref`? Не особо. Тем более в такой ситуации, когда нужно сделать проверку на null. В остальных случаях хватает простого nullable типа.
 
@@ -1008,9 +1023,14 @@ Console.WriteLine(name.Length); // No warning.
 `[MaybeNullWhen]` тоже самое, что и `[NotNullWhen]`, только для non-nullable типов. И также как и `[MaybeNull]` позволяет содержать null для не nullable объктов когда метод возвращает bool. Полезен для generic типов, но не ограничиваются ими.
 
 Тот самый легендарный `Dictionary.TryGetValue` использует этот атрибут
+
+<spoiler title="Пример использования MaybeNullWhen атрибута">
+
 ```cs
 bool TryGetValue<T>(string key, [MaybeNullWhen(false)] out T value)
 ```
+
+</spoiler>
 
 Но я рекомендую использовать `[NotNullWhen]`, а `[MaybeNullWhen]` использовать только когда нельзя сделать через `[NotNullWhen]`.
 
@@ -1019,6 +1039,9 @@ bool TryGetValue<T>(string key, [MaybeNullWhen(false)] out T value)
 А вот как раз таки тот самый страшный `[NotNull]`, он позволяет принять null, например для аргумента метода, но при этом гарантирует, что после вызова метода этот параметр не будет содержать null.
 
 Одно из основных применений это хелперы:
+
+<spoiler title="Пример использования NotNull атрибута">
+
 ```cs
 public static class DomainExceptionHelper
 {
@@ -1050,9 +1073,14 @@ Console.WriteLine(firstName.Length); // Без варнингов, т.к. мет
 Console.WriteLine(lastName.Length); // Варнинг
 ```
 
+</spoiler>
+
 ### NotNullIfNotNull
 
 `[NotNullIfNotNull]` тоже хороший атрибут, буквально: Возвращаемое значение NotNull если аргумент NotNull. В качестве примера можно привести:
+
+<spoiler title="Пример использования NotNullIfNotNull атрибута">
+
 ```cs
 [return: NotNullIfNotNull(nameof(user))]
 public static UserDto? ToDto(UserEntity? user)
@@ -1084,6 +1112,8 @@ var a = dto1.Email; // Без варнинга.
 var b = dto2.Email; // CS8602: Dereference of a possibly null reference.
 ```
 
+</spoiler>
+
 Позволяет сократить кол-во null проверок.
 
 Популярный метод - `Path.GetFileName()`.
@@ -1095,6 +1125,9 @@ var b = dto2.Email; // CS8602: Dereference of a possibly null reference.
 ### DoesNotReturn(If)
 
 Ну и напоследок расскажу про `[DoesNotReturn]` / `[DoesNotReturnIf]`. Эти атрибуты примяняются к методу и говорят: если этот метод вызван, то последующий код вызван не будет. Грубо говоря это как выбрасывание исключения, только через метод, но работать это будет только для nullable анализа:
+
+<spoiler title="Пример использования DoesNotReturn атрибута">
+
 ```cs
 [DoesNotReturn]
 private void Throw()
@@ -1121,9 +1154,14 @@ public void SetState(object? containedField)
 }
 ```
 
+</spoiler>
+
 Это может быть полезно, когда у вас есть логика для исключения, которая не может быть перенесена в само исключение из-за каких-то причин. Например затруднительно прокидывать зависимости или нужен асинхронный код. В остальных случаях лучше использовать обычное выбрасывание исключения или `[DoesNotReturnIf]`.
 
 А вот `[DoesNotReturnIf]` делает всё тоже самое, только при условии, что `bool` аргумент будет `true`. Обычно его используют для Guard null проверок:
+
+<spoiler title="Пример использования DoesNotReturnIf атрибута">
+
 ```cs
 public static class ValidationExceptionGuard
 {
@@ -1145,6 +1183,8 @@ Console.WriteLine(value.Length); // OK.
 ValidationExceptionGuard.ThrowIf(value != null, nameof(value));
 Console.WriteLine(value.Length); // CS8602: Dereference of a possibly null reference.
 ```
+
+</spoiler>
 
 Основной недостаток этих атрибутов в том, что они не работают как исключение. IDE не подсветит сереньким код после вызова метода с атрибутом. Этот атрибут нужен только для проверок null, а это лишь малая часть того, что хотелось бы от этого атрибута.
 
